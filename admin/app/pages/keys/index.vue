@@ -115,70 +115,73 @@ async function revoke() {
 </script>
 
 <template>
-  <UDashboardPanel id="keys">
-    <template #header>
-      <UDashboardNavbar title="Ключи">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-        <template #right>
-          <UButton icon="i-lucide-plus" label="Создать ключ" @click="openCreate" />
-        </template>
-      </UDashboardNavbar>
-    </template>
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-xl font-semibold tracking-tight text-highlighted">Ключи</h1>
+      <UButton icon="i-lucide-plus" label="Создать ключ" @click="openCreate" />
+    </div>
 
-    <template #body>
-      <LoadAlert title="Не удалось загрузить ключи" :error="error" @retry="load" />
+    <LoadAlert title="Не удалось загрузить ключи" :error="error" @retry="load" />
 
-      <EmptyState
-        v-if="loaded && items.length === 0"
-        icon="i-lucide-key"
-        title="Ключей доступа пока нет"
-        description="Ключи нужны клиентам для запросов к /rest/* в заголовке X-Api-Key."
-      >
-        <UButton class="mt-2" icon="i-lucide-plus" label="Создать ключ" @click="openCreate" />
-      </EmptyState>
+    <EmptyState
+      v-if="loaded && items.length === 0"
+      icon="i-lucide-key"
+      title="Ключей доступа пока нет"
+      description="Ключи нужны клиентам для запросов к /rest/* в заголовке X-Api-Key."
+    >
+      <UButton icon="i-lucide-plus" label="Создать ключ" @click="openCreate" />
+    </EmptyState>
 
-      <div v-else-if="loaded" class="overflow-x-auto rounded-lg border border-default">
+    <template v-else-if="loaded">
+      <div class="app-surface overflow-x-auto rounded-xl">
         <table class="w-full min-w-[760px] text-sm">
-          <thead class="bg-elevated/50 text-left text-xs text-muted">
+          <thead class="border-b border-default bg-elevated/80 text-left text-xs text-dimmed">
             <tr>
-              <th class="px-4 py-2 font-medium">Подпись</th>
-              <th class="px-4 py-2 font-medium" title="Первые 8 знаков SHA-256 — совпадает с полем key в журнале /rest/*">Отпечаток</th>
-              <th class="px-4 py-2 font-medium">Статус</th>
-              <th class="px-4 py-2 font-medium">Создан</th>
-              <th class="px-4 py-2 font-medium">Использовался</th>
-              <th class="px-4 py-2 font-medium">Отозван</th>
-              <th class="px-4 py-2" />
+              <th class="px-4 py-2.5 font-medium">Подпись</th>
+              <th class="px-4 py-2.5 font-medium" title="Первые 8 знаков SHA-256 — совпадает с полем key в журнале /rest/*">Отпечаток</th>
+              <th class="px-4 py-2.5 font-medium">Статус</th>
+              <th class="px-4 py-2.5 font-medium">Создан</th>
+              <th class="px-4 py-2.5 font-medium">Использовался</th>
+              <th class="px-4 py-2.5 font-medium">Отозван</th>
+              <th class="w-24 px-4 py-2.5" />
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="k in items" :key="k.id" :class="k.revoked_at ? 'opacity-60' : ''">
-              <td class="px-4 py-2 text-highlighted">
+            <tr
+              v-for="k in items"
+              :key="k.id"
+              class="transition-colors hover:bg-muted"
+              :class="k.revoked_at ? 'opacity-60' : ''"
+            >
+              <td class="px-4 py-3 font-medium text-highlighted">
                 <span v-if="k.name">{{ k.name }}</span>
-                <span v-else class="text-dimmed">Без подписи</span>
+                <span v-else class="font-normal italic text-dimmed">Без подписи</span>
               </td>
-              <td class="px-4 py-2 whitespace-nowrap">
-                <span class="inline-flex items-center gap-1 font-mono text-xs" title="Первые 8 знаков SHA-256 — совпадает с полем key в журнале /rest/*">
+              <td class="px-4 py-3 whitespace-nowrap">
+                <span
+                  class="inline-flex items-center gap-1 rounded-md border border-default bg-elevated/70 py-0.5 ps-2 pe-0.5 font-mono text-xs text-highlighted"
+                  title="Первые 8 знаков SHA-256 — совпадает с полем key в журнале /rest/*"
+                >
                   {{ k.fingerprint }}
                   <CopyButton :text="k.fingerprint" />
                 </span>
               </td>
-              <td class="px-4 py-2 whitespace-nowrap">
-                <UBadge :color="k.revoked_at ? 'neutral' : 'success'" variant="subtle" size="sm">
+              <td class="px-4 py-3 whitespace-nowrap">
+                <UBadge :color="k.revoked_at ? 'neutral' : 'success'" variant="subtle" size="sm" class="rounded-full">
+                  <span class="size-1.5 rounded-full" :class="k.revoked_at ? 'bg-(--ui-text-dimmed)' : 'bg-success'" aria-hidden="true" />
                   {{ k.revoked_at ? 'Отозван' : 'Активен' }}
                 </UBadge>
               </td>
-              <td class="px-4 py-2 whitespace-nowrap text-muted" :title="formatDateTimeFull(k.created_at)">
+              <td class="px-4 py-3 text-xs whitespace-nowrap text-muted tabular-nums" :title="formatDateTimeFull(k.created_at)">
                 {{ formatDateTime(k.created_at) }}
               </td>
-              <td class="px-4 py-2 whitespace-nowrap text-muted" :title="k.last_used_at ? formatDateTimeFull(k.last_used_at) : 'По ключу ещё не было запросов'">
+              <td class="px-4 py-3 text-xs whitespace-nowrap text-muted tabular-nums" :title="k.last_used_at ? formatDateTimeFull(k.last_used_at) : 'По ключу ещё не было запросов'">
                 {{ formatDateTime(k.last_used_at) }}
               </td>
-              <td class="px-4 py-2 whitespace-nowrap text-muted" :title="formatDateTimeFull(k.revoked_at)">
+              <td class="px-4 py-3 text-xs whitespace-nowrap text-muted tabular-nums" :title="formatDateTimeFull(k.revoked_at)">
                 {{ formatDateTime(k.revoked_at) }}
               </td>
-              <td class="px-4 py-2 text-right whitespace-nowrap">
+              <td class="px-4 py-3 text-right whitespace-nowrap">
                 <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" aria-label="Изменить подпись" title="Изменить подпись" @click="openEdit(k)" />
                 <UButton v-if="!k.revoked_at" size="xs" color="error" variant="ghost" icon="i-lucide-ban" aria-label="Отозвать" title="Отозвать" @click="revoking = k" />
               </td>
@@ -186,74 +189,77 @@ async function revoke() {
           </tbody>
         </table>
       </div>
-
-      <UModal v-model:open="createModal" :title="created ? 'Ключ создан' : 'Создать ключ'" :dismissible="!created">
-        <template #body>
-          <div v-if="created" class="space-y-4">
-            <UAlert
-              color="warning"
-              variant="subtle"
-              icon="i-lucide-triangle-alert"
-              title="Сохраните ключ сейчас"
-              description="В базе хранится только хеш. После закрытия окна посмотреть значение ключа снова не получится."
-            />
-            <UFormField label="Ключ (X-Api-Key)" :hint="`Отпечаток: ${created.fingerprint}`">
-              <UFieldGroup class="w-full">
-                <UInput :model-value="created.key" readonly class="w-full font-mono" @focus="selectAll" />
-                <UButton
-                  :color="copied ? 'success' : 'neutral'"
-                  variant="outline"
-                  :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-                  :label="copied ? 'Скопировано' : 'Скопировать'"
-                  @click="copyCreatedKey"
-                />
-              </UFieldGroup>
-            </UFormField>
-          </div>
-          <form v-else id="apikey-create-form" class="space-y-4" @submit.prevent="create">
-            <UFormField label="Подпись" description="Кому выдан ключ; можно задать или изменить позже">
-              <UInput v-model="createName" placeholder="Например: сайт, мобильное приложение" class="w-full" autofocus />
-            </UFormField>
-          </form>
-        </template>
-        <template #footer>
-          <div class="flex w-full justify-end gap-2">
-            <template v-if="created">
-              <UButton label="Готово" @click="closeCreate" />
-            </template>
-            <template v-else>
-              <UButton color="neutral" variant="ghost" label="Отмена" @click="closeCreate" />
-              <UButton type="submit" form="apikey-create-form" label="Создать" :loading="loading" />
-            </template>
-          </div>
-        </template>
-      </UModal>
-
-      <UModal v-model:open="editModal" title="Подпись ключа">
-        <template #body>
-          <form id="apikey-edit-form" class="space-y-4" @submit.prevent="saveEdit">
-            <UFormField label="Подпись" :hint="editing ? `Отпечаток: ${editing.fingerprint}` : undefined">
-              <UInput v-model="editName" placeholder="Например: сайт, мобильное приложение" class="w-full" autofocus />
-            </UFormField>
-          </form>
-        </template>
-        <template #footer>
-          <div class="flex w-full justify-end gap-2">
-            <UButton color="neutral" variant="ghost" label="Отмена" @click="editModal = false" />
-            <UButton type="submit" form="apikey-edit-form" label="Сохранить" :loading="loading" />
-          </div>
-        </template>
-      </UModal>
-
-      <ConfirmModal
-        :open="!!revoking"
-        title="Отозвать ключ?"
-        :description="revoking ? `Ключ «${revoking.name || revoking.fingerprint}» (${revoking.fingerprint}) сразу перестанет работать для /rest/*. Вернуть его нельзя — для нового доступа понадобится создать другой ключ.` : undefined"
-        confirm-label="Отозвать"
-        :loading="loading"
-        @update:open="v => { if (!v) revoking = null }"
-        @confirm="revoke"
-      />
+      <p class="text-xs text-dimmed">
+        Отпечаток — первые 8 знаков SHA-256, совпадает с полем <span class="font-mono">key</span> в журнале <span class="font-mono">/rest/*</span>.
+      </p>
     </template>
-  </UDashboardPanel>
+
+    <UModal v-model:open="createModal" :title="created ? 'Ключ создан' : 'Создать ключ'" :dismissible="!created">
+      <template #body>
+        <div v-if="created" class="space-y-4">
+          <UAlert
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            title="Сохраните ключ сейчас"
+            description="В базе хранится только хеш. После закрытия окна посмотреть значение ключа снова не получится."
+          />
+          <UFormField label="Ключ (X-Api-Key)" :hint="`Отпечаток: ${created.fingerprint}`">
+            <UFieldGroup class="w-full">
+              <UInput :model-value="created.key" readonly class="w-full font-mono" @focus="selectAll" />
+              <UButton
+                :color="copied ? 'success' : 'neutral'"
+                variant="outline"
+                :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                :label="copied ? 'Скопировано' : 'Скопировать'"
+                @click="copyCreatedKey"
+              />
+            </UFieldGroup>
+          </UFormField>
+        </div>
+        <form v-else id="apikey-create-form" class="space-y-4" @submit.prevent="create">
+          <UFormField label="Подпись" description="Кому выдан ключ; можно задать или изменить позже">
+            <UInput v-model="createName" placeholder="Например: сайт, мобильное приложение" class="w-full" autofocus />
+          </UFormField>
+        </form>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <template v-if="created">
+            <UButton label="Готово" @click="closeCreate" />
+          </template>
+          <template v-else>
+            <UButton color="neutral" variant="ghost" label="Отмена" @click="closeCreate" />
+            <UButton type="submit" form="apikey-create-form" label="Создать" :loading="loading" />
+          </template>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="editModal" title="Подпись ключа">
+      <template #body>
+        <form id="apikey-edit-form" class="space-y-4" @submit.prevent="saveEdit">
+          <UFormField label="Подпись" :hint="editing ? `Отпечаток: ${editing.fingerprint}` : undefined">
+            <UInput v-model="editName" placeholder="Например: сайт, мобильное приложение" class="w-full" autofocus />
+          </UFormField>
+        </form>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" label="Отмена" @click="editModal = false" />
+          <UButton type="submit" form="apikey-edit-form" label="Сохранить" :loading="loading" />
+        </div>
+      </template>
+    </UModal>
+
+    <ConfirmModal
+      :open="!!revoking"
+      title="Отозвать ключ?"
+      :description="revoking ? `Ключ «${revoking.name || revoking.fingerprint}» (${revoking.fingerprint}) сразу перестанет работать для /rest/*. Вернуть его нельзя — для нового доступа понадобится создать другой ключ.` : undefined"
+      confirm-label="Отозвать"
+      :loading="loading"
+      @update:open="v => { if (!v) revoking = null }"
+      @confirm="revoke"
+    />
+  </div>
 </template>

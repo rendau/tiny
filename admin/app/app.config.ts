@@ -1,15 +1,35 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      primary: 'violet',
-      neutral: 'zinc',
+      primary: 'terracotta',
+      neutral: 'stone',
+      success: 'olive',
+      warning: 'amber',
+      error: 'red',
     },
-    // шапка страницы на узком экране: кнопки справа переносятся на следующую строку (как в planora)
-    dashboardNavbar: {
+    card: {
       slots: {
-        root: 'h-auto min-h-(--ui-header-height) flex-wrap gap-y-2 py-2',
-        right: 'shrink flex-wrap min-w-0',
+        root: 'rounded-xl shadow-(--app-shadow)',
       },
+    },
+    tabs: {
+      variants: {
+        variant: {
+          pill: {
+            list: 'bg-elevated ring ring-inset ring-default p-0.5',
+          },
+        },
+      },
+      compoundVariants: [
+        {
+          color: 'primary',
+          variant: 'pill',
+          class: {
+            indicator: 'bg-default shadow-xs ring ring-inset ring-default',
+            trigger: 'data-[state=active]:text-highlighted',
+          },
+        },
+      ],
     },
   },
 })

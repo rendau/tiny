@@ -1,7 +1,86 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+@theme static {
+  --color-terracotta-50: #fdf4f2;
+  --color-terracotta-100: #fbeae6;
+  --color-terracotta-200: #f7d2ca;
+  --color-terracotta-300: #f0b1a2;
+  --color-terracotta-400: #e06c50;
+  --color-terracotta-500: #c2412d;
+  --color-terracotta-600: #a83422;
+  --color-terracotta-700: #8c2a1b;
+  --color-terracotta-800: #722418;
+  --color-terracotta-900: #5e2017;
+  --color-terracotta-950: #330d08;
+
+  --color-olive-50: #f2f8f3;
+  --color-olive-100: #eaf4ec;
+  --color-olive-200: #cfe6d4;
+  --color-olive-300: #a9d9b4;
+  --color-olive-400: #82d695;
+  --color-olive-500: #2f753d;
+  --color-olive-600: #2a6336;
+  --color-olive-700: #22502c;
+  --color-olive-800: #1c4024;
+  --color-olive-900: #17341e;
+  --color-olive-950: #0b1c10;
+}
+
+/* Палитра «Бумага и чернила» (светлая и тёмная темы) */
+:root,
+.light {
+  --ui-radius: 0.375rem;
+  --ui-bg: #fffdf8;
+  --ui-bg-muted: #faf7f0;
+  --ui-bg-elevated: #ece7dc;
+  --ui-bg-accented: #e1d9cb;
+  --ui-bg-inverted: #1c1917;
+  --ui-border: #e1d9cb;
+  --ui-border-muted: #e9e2d6;
+  --ui-border-accented: #c8bfa9;
+  --ui-border-inverted: #1c1917;
+  --ui-text-highlighted: #1c1917;
+  --ui-text: #2e2925;
+  --ui-text-toned: #44403c;
+  --ui-text-muted: #57534e;
+  --ui-text-dimmed: #78716c;
+  --ui-text-inverted: #fffdf8;
+
+  --app-canvas: #f4f1ea;
+  --app-shadow: 0 1px 3px rgba(45, 34, 20, 0.05);
+  --app-primary-soft: rgba(194, 65, 45, 0.1);
+  --app-primary-text: #a83422;
+}
+
+.dark {
+  --ui-bg: #1d1a17;
+  --ui-bg-muted: #24201c;
+  --ui-bg-elevated: #26221e;
+  --ui-bg-accented: #322c26;
+  --ui-bg-inverted: #f5f2eb;
+  --ui-border: #322c26;
+  --ui-border-muted: #2a2520;
+  --ui-border-accented: #4a4138;
+  --ui-border-inverted: #f5f2eb;
+  --ui-text-highlighted: #f5f2eb;
+  --ui-text: #e6e0d6;
+  --ui-text-toned: #ccc5bb;
+  --ui-text-muted: #b5aea5;
+  --ui-text-dimmed: #878078;
+  --ui-text-inverted: #141210;
+
+  --app-canvas: #141210;
+  --app-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --app-primary-soft: rgba(224, 108, 80, 0.16);
+  --app-primary-text: #f4a28e;
+}
+
 @layer base {
+  body {
+    background-color: var(--app-canvas);
+  }
+
   /* Tailwind v4 сбрасывает курсор кнопок на стрелку, а тема Nuxt UI его не возвращает */
   button:not(:disabled),
   [role='button']:not([aria-disabled='true']),
@@ -12,4 +91,10 @@
   [role='checkbox']:not([data-disabled]) {
     cursor: pointer;
   }
+}
+
+.app-surface {
+  background-color: var(--ui-bg);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--app-shadow);
 }

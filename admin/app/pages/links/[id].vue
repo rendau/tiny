@@ -92,85 +92,96 @@ const state = computed(() => link.value ? linkState(link.value) : 'active')
 </script>
 
 <template>
-  <UDashboardPanel id="link-edit">
-    <template #header>
-      <UDashboardNavbar :title="link ? shortUrlLabel(link.short_url) : 'Ссылка'">
-        <template #leading>
-          <UDashboardSidebarCollapse />
-          <UButton icon="i-lucide-arrow-left" color="neutral" variant="ghost" aria-label="Назад к списку" title="Назад к списку" :to="backTo" />
-        </template>
-        <template v-if="link" #right>
-          <UButton color="error" variant="ghost" icon="i-lucide-trash-2" label="Удалить" @click="confirmOpen = true" />
-        </template>
-      </UDashboardNavbar>
-    </template>
+  <div class="mx-auto w-full max-w-2xl space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 items-center gap-3">
+        <UButton
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          aria-label="Назад к списку"
+          title="Назад к списку"
+          :to="backTo"
+        />
+        <h1 class="truncate text-xl font-semibold tracking-tight text-highlighted" :class="link ? 'font-mono text-lg' : ''">
+          <template v-if="link">
+            <span class="font-normal text-dimmed">{{ shortUrlParts(link.short_url).prefix }}</span>{{ shortUrlParts(link.short_url).code }}
+          </template>
+          <template v-else>Ссылка</template>
+        </h1>
+      </div>
+      <UButton v-if="link" color="error" variant="soft" size="sm" icon="i-lucide-trash-2" label="Удалить" @click="confirmOpen = true" />
+    </div>
 
-    <template #body>
-      <div class="mx-auto w-full max-w-2xl space-y-5">
-        <LoadAlert title="Не удалось загрузить ссылку" :error="loadError" @retry="load" />
+    <LoadAlert title="Не удалось загрузить ссылку" :error="loadError" @retry="load" />
 
-        <EmptyState
-          v-if="notFound"
-          icon="i-lucide-link-2-off"
-          title="Такой ссылки нет"
-          description="Возможно, её удалили."
-        >
-          <UButton color="neutral" variant="soft" label="К списку" :to="backTo" />
-        </EmptyState>
+    <EmptyState
+      v-if="notFound"
+      icon="i-lucide-link-2-off"
+      title="Такой ссылки нет"
+      description="Возможно, её удалили."
+    >
+      <UButton color="neutral" variant="outline" label="К списку" :to="backTo" />
+    </EmptyState>
 
-        <template v-if="link">
-          <div class="space-y-3 rounded-lg border border-default bg-elevated/50 px-4 py-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <a
-                :href="link.short_url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="min-w-0 flex-1 font-mono text-base font-medium break-all text-highlighted hover:text-primary hover:underline"
-              >{{ link.short_url }}</a>
-              <UBadge v-if="state === 'expired'" color="error" variant="subtle">истекла</UBadge>
-              <UBadge v-else-if="state === 'pending'" color="warning" variant="subtle">ещё не началась</UBadge>
-              <CopyButton :text="link.short_url" label="Скопировать" />
-            </div>
-            <dl class="grid gap-x-6 gap-y-1 text-xs text-muted sm:grid-cols-2">
-              <div class="flex gap-1.5">
-                <dt>Код:</dt>
-                <dd class="font-mono text-default">{{ link.short_code }}</dd>
-              </div>
-              <div class="flex gap-1.5">
-                <dt>Домен:</dt>
-                <dd class="text-default">{{ link.domain || 'основной (любой наш домен)' }}</dd>
-              </div>
-              <div class="flex gap-1.5">
-                <dt>Создана:</dt>
-                <dd class="text-default">{{ formatDateTime(link.created_at) }}</dd>
-              </div>
-              <div class="flex gap-1.5">
-                <dt>Изменена:</dt>
-                <dd class="text-default">{{ formatDateTime(link.modified_at) }}</dd>
-              </div>
-            </dl>
-            <p class="text-xs text-dimmed">Код и домен изменить нельзя. Нужен другой — создайте новую ссылку.</p>
+    <template v-if="link">
+      <div class="space-y-3 rounded-xl border border-default bg-elevated/70 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <a
+            :href="link.short_url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="min-w-0 flex-1 font-mono text-base font-semibold break-all text-(--app-primary-text) hover:underline"
+          >{{ link.short_url }}</a>
+          <UBadge v-if="state === 'expired'" color="error" variant="subtle" class="rounded-full">
+            <span class="size-1.5 rounded-full bg-error" aria-hidden="true" />
+            истекла
+          </UBadge>
+          <UBadge v-else-if="state === 'pending'" color="warning" variant="subtle" class="rounded-full">
+            <span class="size-1.5 rounded-full bg-warning" aria-hidden="true" />
+            ещё не началась
+          </UBadge>
+          <CopyButton :text="link.short_url" label="Скопировать" />
+        </div>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-default pt-3 text-xs sm:grid-cols-4">
+          <div>
+            <dt class="text-dimmed">Код</dt>
+            <dd class="mt-0.5 truncate font-mono font-medium text-highlighted" :title="link.short_code">{{ link.short_code }}</dd>
           </div>
-
-          <form class="space-y-5" novalidate @submit.prevent="save">
-            <LinkForm v-model="form" mode="edit" :errors="errors" :tag-suggestions="tags" />
-            <UAlert v-if="error" color="error" variant="subtle" title="Не сохранено" :description="error" />
-            <div class="flex items-center justify-end gap-2">
-              <span v-if="changed" class="me-auto text-xs text-muted">Есть несохранённые изменения</span>
-              <UButton color="neutral" variant="ghost" label="К списку" :to="backTo" />
-              <UButton type="submit" icon="i-lucide-check" label="Сохранить" :loading="saving" :disabled="!changed" />
-            </div>
-          </form>
-        </template>
+          <div>
+            <dt class="text-dimmed">Домен</dt>
+            <dd class="mt-0.5 truncate text-highlighted" :title="link.domain || 'основной (любой наш домен)'">{{ link.domain || 'основной' }}</dd>
+          </div>
+          <div>
+            <dt class="text-dimmed">Создана</dt>
+            <dd class="mt-0.5 text-default tabular-nums" :title="formatDateTimeFull(link.created_at)">{{ formatDateTime(link.created_at) }}</dd>
+          </div>
+          <div>
+            <dt class="text-dimmed">Изменена</dt>
+            <dd class="mt-0.5 text-default tabular-nums" :title="formatDateTimeFull(link.modified_at)">{{ formatDateTime(link.modified_at) }}</dd>
+          </div>
+        </dl>
+        <p class="text-xs text-dimmed">Код и домен изменить нельзя. Нужен другой — создайте новую ссылку.</p>
       </div>
 
-      <ConfirmModal
-        v-model:open="confirmOpen"
-        title="Удалить ссылку?"
-        :description="link ? `${shortUrlLabel(link.short_url)} перестанет открываться. Вернуть её будет нельзя.` : undefined"
-        :loading="removing"
-        @confirm="remove"
-      />
+      <form class="app-surface space-y-5 rounded-xl p-5 sm:p-6" novalidate @submit.prevent="save">
+        <LinkForm v-model="form" mode="edit" :errors="errors" :tag-suggestions="tags" />
+        <UAlert v-if="error" color="error" variant="subtle" title="Не сохранено" :description="error" />
+        <div class="flex flex-wrap items-center justify-end gap-2 border-t border-default pt-4">
+          <span v-if="changed" class="me-auto text-xs text-muted">Есть несохранённые изменения</span>
+          <UButton color="neutral" variant="ghost" label="К списку" :to="backTo" />
+          <UButton type="submit" icon="i-lucide-check" label="Сохранить" :loading="saving" :disabled="!changed" />
+        </div>
+      </form>
     </template>
-  </UDashboardPanel>
+
+    <ConfirmModal
+      v-model:open="confirmOpen"
+      title="Удалить ссылку?"
+      :description="link ? `${shortUrlLabel(link.short_url)} перестанет открываться. Вернуть её будет нельзя.` : undefined"
+      :loading="removing"
+      @confirm="remove"
+    />
+  </div>
 </template>

@@ -16,6 +16,15 @@ export function shortUrlLabel(shortUrl: string): string {
   return shortUrl.replace(/^https?:\/\//i, '')
 }
 
+// shortUrlParts — разбивает «https://l.demo.test/aBc» на приглушённый домен «l.demo.test/» и код «aBc»
+export function shortUrlParts(shortUrl: string): { prefix: string, code: string } {
+  const label = shortUrlLabel(shortUrl)
+  const slash = label.lastIndexOf('/')
+  if (slash === -1)
+    return { prefix: '', code: label }
+  return { prefix: label.slice(0, slash + 1), code: label.slice(slash + 1) }
+}
+
 // normalizeShortCode — в поле кода можно вставить и всю короткую ссылку
 // (https://l.demo.test/aBc12?x=1): берётся последняя часть пути без параметров
 export function normalizeShortCode(value: string): string {

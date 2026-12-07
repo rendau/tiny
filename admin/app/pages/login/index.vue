@@ -31,9 +31,12 @@ async function submit() {
 
 <template>
   <form class="space-y-4" @submit.prevent="submit">
-    <h1 class="text-base font-semibold text-highlighted">Вход</h1>
+    <div>
+      <h1 class="text-base font-semibold text-highlighted">Вход</h1>
+      <p class="mt-0.5 text-xs text-muted">Введите логин и пароль учётной записи</p>
+    </div>
     <UFormField label="Логин">
-      <UInput v-model="username" autocomplete="username" autofocus class="w-full" />
+      <UInput v-model="username" autocomplete="username" autofocus class="w-full font-mono" />
     </UFormField>
     <UFormField label="Пароль">
       <UInput v-model="password" type="password" autocomplete="current-password" class="w-full" />

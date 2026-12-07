@@ -38,7 +38,7 @@ async function submit() {
       <UInput v-model="name" autofocus class="w-full" />
     </UFormField>
     <UFormField label="Логин" hint="a–z, 0–9, точка, дефис, подчёркивание">
-      <UInput v-model="username" autocomplete="username" class="w-full" />
+      <UInput v-model="username" autocomplete="username" class="w-full font-mono" />
     </UFormField>
     <UFormField label="Пароль" hint="Не короче 8 символов">
       <UInput v-model="password" type="password" autocomplete="new-password" class="w-full" />

@@ -47,3 +47,14 @@ export function plural(n: number, forms: [string, string, string]): string {
   const category = pluralRules.select(n)
   return category === 'one' ? forms[0] : category === 'few' ? forms[1] : forms[2]
 }
+
+// userInitials — 1–2 буквы для аватара в шапке и списке людей
+export function userInitials(name?: string | null, username?: string | null): string {
+  const source = (name || username || '').trim()
+  if (!source)
+    return '?'
+  const parts = source.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2)
+    return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+  return source.slice(0, 2).toUpperCase()
+}
