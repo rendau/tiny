@@ -1,10 +1,13 @@
 {
   "swagger": "2.0",
   "info": {
-    "title": "tiny_v1/link.proto",
+    "title": "tiny_v1/api_key.proto",
     "version": "version not set"
   },
   "tags": [
+    {
+      "name": "ApiKeyService"
+    },
     {
       "name": "LinkService"
     },
@@ -22,6 +25,213 @@
     "application/json"
   ],
   "paths": {
+    "/api-key": {
+      "get": {
+        "operationId": "ApiKeyService_List",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/tiny_v1ApiKeyListRep"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "list_params.page",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "list_params.page_size",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "list_params.with_total_count",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "list_params.only_count",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "list_params.sort_name",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "list_params.sort",
+            "in": "query",
+            "required": false,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "collectionFormat": "multi"
+          },
+          {
+            "name": "revoked",
+            "description": "true — только отозванные, false — только действующие",
+            "in": "query",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "tags": [
+          "ApiKeyService"
+        ]
+      },
+      "post": {
+        "summary": "Create — выпускает случайный ключ; открытое значение возвращается один раз",
+        "operationId": "ApiKeyService_Create",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/tiny_v1ApiKeyCreateRep"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/tiny_v1ApiKeyCreateReq"
+            }
+          }
+        ],
+        "tags": [
+          "ApiKeyService"
+        ]
+      }
+    },
+    "/api-key/{id}": {
+      "get": {
+        "operationId": "ApiKeyService_Get",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/tiny_v1ApiKeyMain"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "ApiKeyService"
+        ]
+      },
+      "put": {
+        "summary": "Update — изменение подписи ключа",
+        "operationId": "ApiKeyService_Update",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/tiny_v1ApiKeyServiceUpdateBody"
+            }
+          }
+        ],
+        "tags": [
+          "ApiKeyService"
+        ]
+      }
+    },
+    "/api-key/{id}/revoke": {
+      "post": {
+        "summary": "Revoke — необратимый отзыв ключа; запись остаётся в истории",
+        "operationId": "ApiKeyService_Revoke",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "format": "int64"
+          }
+        ],
+        "tags": [
+          "ApiKeyService"
+        ]
+      }
+    },
     "/link": {
       "get": {
         "operationId": "LinkService_List",
@@ -710,6 +920,85 @@
             "type": "object",
             "$ref": "#/definitions/protobufAny"
           }
+        }
+      }
+    },
+    "tiny_v1ApiKeyCreateRep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "key": {
+          "type": "string",
+          "title": "открытый ключ — возвращается один раз при создании, в базе не хранится"
+        },
+        "fingerprint": {
+          "type": "string"
+        }
+      }
+    },
+    "tiny_v1ApiKeyCreateReq": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "tiny_v1ApiKeyListRep": {
+      "type": "object",
+      "properties": {
+        "pagination_info": {
+          "$ref": "#/definitions/commonPaginationInfoSt"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/tiny_v1ApiKeyMain"
+          }
+        }
+      }
+    },
+    "tiny_v1ApiKeyMain": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "modified_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string",
+          "title": "первые 8 знаков SHA-256 ключа в hex — совпадает с полем key в журнале /rest/*"
+        },
+        "last_used_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revoked_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "tiny_v1ApiKeyServiceUpdateBody": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
         }
       }
     },

@@ -3,7 +3,7 @@ package public
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -22,6 +22,11 @@ const (
 	healthBodyFail = `{"status":"fail","version":"5.1.8","links":{"about":"https://shlink.io","project":"https://github.com/shlinkio/shlink"}}`
 
 	healthTimeout = 2 * time.Second
+	authTimeout   = 5 * time.Second
+
+	// createTimeout — сколько даётся на создание ссылки. Создание не обрывается, когда клиент
+	// перестал ждать (иначе вставка отменяется на полпути), поэтому предел у него свой
+	createTimeout = 15 * time.Second
 
 	shortUrlsPath = "/short-urls"
 )
@@ -84,7 +89,7 @@ func isShortUrlPath(path string) bool {
 	return ok && code != "" && !strings.Contains(code, "/")
 }
 
-// authorized пускает к обработчику только с верным ключом API
+// authorized пускает к обработчику только с верным действующим ключом API
 func (h *Handler) authorized(w http.ResponseWriter, r *http.Request, route string, next func(http.ResponseWriter, *http.Request)) string {
 	key := r.Header.Get("X-Api-Key")
 	if key == "" {
@@ -92,19 +97,34 @@ func (h *Handler) authorized(w http.ResponseWriter, r *http.Request, route strin
 		return route
 	}
 
-	// сравнение за постоянное время: сверяются хеши, причём со всеми ключами, без раннего выхода
 	keyHash := sha256.Sum256([]byte(key))
-	matched := 0
-	for i := range h.apiKeyHashes {
-		matched |= subtle.ConstantTimeCompare(keyHash[:], h.apiKeyHashes[i][:])
+	keyHashHex := hex.EncodeToString(keyHash[:])
+
+	var (
+		valid bool
+		err   error
+	)
+	if h.apiKeyVerifier != nil {
+		baseCtx := r.Context()
+		if route == RouteShortUrlCreate {
+			baseCtx = context.WithoutCancel(baseCtx)
+		}
+		verifyCtx, cancel := context.WithTimeout(baseCtx, authTimeout)
+		valid, err = h.apiKeyVerifier.Verify(verifyCtx, keyHashHex)
+		cancel()
 	}
 
 	// для журнала — отпечаток ключа (и неверного тоже: по нему видно, чей ключ мы не знаем)
 	if note := noteOf(w); note != nil {
-		note.keyFingerprint, note.keyValid = keyFingerprint(keyHash[:]), matched == 1
+		note.keyFingerprint, note.keyValid = keyFingerprint(keyHash[:]), err == nil && valid
 	}
 
-	if matched != 1 {
+	if err != nil {
+		slog.Error("public: api key check failed", "error", err)
+		h.problemInternal(w, r)
+		return route
+	}
+	if !valid {
 		h.problemInvalidApiKey(w, r)
 		return route
 	}
@@ -172,7 +192,10 @@ func (h *Handler) shortUrlCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	link, err := h.usecase.PublicCreate(r.Context(), req)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), createTimeout)
+	defer cancel()
+
+	link, err := h.usecase.PublicCreate(ctx, req)
 	if err != nil {
 		codeErr, _ := errors.AsType[usecase.CodeError](err)
 

@@ -20,6 +20,8 @@ import (
 
 	"github.com/rendau/tiny/internal/config"
 	"github.com/rendau/tiny/internal/constant"
+	domainApikeyRepoDbP "github.com/rendau/tiny/internal/domain/apikey/repo/db"
+	domainApikeyServiceP "github.com/rendau/tiny/internal/domain/apikey/service"
 	domainLinkRepoDbP "github.com/rendau/tiny/internal/domain/link/repo/db"
 	domainLinkServiceP "github.com/rendau/tiny/internal/domain/link/service"
 	domainSessionServiceP "github.com/rendau/tiny/internal/domain/session/service"
@@ -28,8 +30,10 @@ import (
 	handlerGrpcP "github.com/rendau/tiny/internal/handler/grpc"
 	handlerPublicP "github.com/rendau/tiny/internal/handler/public"
 	"github.com/rendau/tiny/internal/infra/metrics"
+	serviceApikeytouchServiceP "github.com/rendau/tiny/internal/service/apikeytouch/service"
 	serviceLinktagServiceP "github.com/rendau/tiny/internal/service/linktag/service"
 	serviceLoginlimitServiceP "github.com/rendau/tiny/internal/service/loginlimit/service"
+	usecaseApikeyP "github.com/rendau/tiny/internal/usecase/apikey"
 	usecaseLinkP "github.com/rendau/tiny/internal/usecase/link"
 	usecaseUsrP "github.com/rendau/tiny/internal/usecase/usr"
 	"github.com/rendau/tiny/pkg/proto/tiny_v1"
@@ -46,7 +50,8 @@ type App struct {
 	adminHttpServer  *http.Server
 	systemHttpServer *http.Server
 
-	linkTagService *serviceLinktagServiceP.Service
+	linkTagService     *serviceLinktagServiceP.Service
+	apiKeyTouchService *serviceApikeytouchServiceP.Service
 
 	ctx       context.Context
 	ctxCancel context.CancelFunc
@@ -105,12 +110,29 @@ func (a *App) Init() {
 	linkHandler := handlerGrpcP.NewLink(linkUsecase)
 	tagHandler := handlerGrpcP.NewTag(linkUsecase)
 
+	// api key (подтягиваем стартовые ключи из env в БД без восстановления отозванных)
+	apiKeyRepo := domainApikeyRepoDbP.New(a.pgpool)
+	apiKeyService := domainApikeyServiceP.New(apiKeyRepo)
+	a.apiKeyTouchService = serviceApikeytouchServiceP.New(apiKeyService)
+	apiKeyUsecase := usecaseApikeyP.New(apiKeyService, sessionService, a.apiKeyTouchService)
+	apiKeyHandler := handlerGrpcP.NewApiKey(apiKeyUsecase)
+	{
+		seedCtx, seedCancel := context.WithTimeout(a.ctx, 10*time.Second)
+		added, seedErr := apiKeyUsecase.Seed(seedCtx, config.Conf.ApiKeys, config.Conf.ApiKeyHashes)
+		seedCancel()
+		errCheck(seedErr, "seed api keys")
+		if added > 0 {
+			slog.Info("seeded api keys from env", "added", added)
+		}
+	}
+
 	// grpc server
 	{
 		a.grpcServer = NewGrpcServer("main", sessionService, func(server *grpc.Server) {
 			tiny_v1.RegisterUsrServiceServer(server, usrHandler)
 			tiny_v1.RegisterLinkServiceServer(server, linkHandler)
 			tiny_v1.RegisterTagServiceServer(server, tagHandler)
+			tiny_v1.RegisterApiKeyServiceServer(server, apiKeyHandler)
 		})
 	}
 
@@ -130,6 +152,7 @@ func (a *App) Init() {
 				tiny_v1.RegisterUsrServiceHandler,
 				tiny_v1.RegisterLinkServiceHandler,
 				tiny_v1.RegisterTagServiceHandler,
+				tiny_v1.RegisterApiKeyServiceHandler,
 			}
 			for _, h := range handlers {
 				err = h(context.Background(), mux, conn)
@@ -154,14 +177,16 @@ func (a *App) Init() {
 
 	// public http server (переход по короткой ссылке и /rest/v3/*, совместимые с Shlink)
 	{
-		errCheck(handlerPublicP.CheckApiKeyHashes(config.Conf.ApiKeyHashes), "API_KEY_HASHES")
-		if len(config.Conf.ApiKeys) == 0 && len(config.Conf.ApiKeyHashes) == 0 {
-			slog.Warn("API_KEYS and API_KEY_HASHES are empty: /rest/* answers 401 to everyone")
+		checkCtx, checkCancel := context.WithTimeout(a.ctx, 5*time.Second)
+		hasActive, checkErr := apiKeyUsecase.HasAnyActive(checkCtx)
+		checkCancel()
+		errCheck(checkErr, "check active api keys")
+		if !hasActive {
+			slog.Warn("no active api keys: /rest/* answers 401 to everyone")
 		}
 
 		handlerCfg := handlerPublicP.Config{
-			ApiKeys:           config.Conf.ApiKeys,
-			ApiKeyHashes:      config.Conf.ApiKeyHashes,
+			ApiKeyVerifier:    apiKeyUsecase,
 			LogCreateRequests: config.Conf.LogCreateRequests,
 		}
 		if metrics.Enabled {
@@ -214,6 +239,9 @@ func (a *App) Start() {
 
 	// link tag
 	a.linkTagService.Start(a.ctx)
+
+	// api key touch
+	a.apiKeyTouchService.Start(a.ctx)
 }
 
 func (a *App) Listen() {
@@ -253,6 +281,9 @@ func (a *App) WaitJobs() {
 
 	// link tag
 	a.linkTagService.Wait()
+
+	// api key touch
+	a.apiKeyTouchService.Wait()
 }
 
 func (a *App) Exit() {

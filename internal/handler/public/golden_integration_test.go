@@ -3,6 +3,7 @@
 package public
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,10 +16,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	domainApikeyRepoDb "github.com/rendau/tiny/internal/domain/apikey/repo/db"
+	domainApikeyService "github.com/rendau/tiny/internal/domain/apikey/service"
 	"github.com/rendau/tiny/internal/domain/link/linktest"
 	domainLinkRepoDb "github.com/rendau/tiny/internal/domain/link/repo/db"
 	domainLinkService "github.com/rendau/tiny/internal/domain/link/service"
 	domainSessionService "github.com/rendau/tiny/internal/domain/session/service"
+	usecaseApikey "github.com/rendau/tiny/internal/usecase/apikey"
 	usecase "github.com/rendau/tiny/internal/usecase/link"
 )
 
@@ -71,14 +75,20 @@ func newTestHandler(t *testing.T) *Handler {
 	almaty, err := time.LoadLocation("Asia/Almaty")
 	require.NoError(t, err)
 
+	pool := linktest.PgPool(t)
+	sessionSvc := domainSessionService.New("test-secret")
 	uc := usecase.New(
-		domainLinkService.New(domainLinkRepoDb.New(linktest.PgPool(t))),
-		domainSessionService.New("test-secret"),
+		domainLinkService.New(domainLinkRepoDb.New(pool)),
+		sessionSvc,
 		noTagKeeper{},
 		usecase.Config{DefaultDomain: "l.demo.test", HttpsEnabled: true, DefaultCodeLength: 5},
 	)
 
-	return New(uc, Config{ApiKeys: []string{"other-key", testApiKey}, TimeZone: almaty})
+	keyUc := usecaseApikey.New(domainApikeyService.New(domainApikeyRepoDb.New(pool)), sessionSvc, nil)
+	_, err = keyUc.Seed(context.Background(), []string{"other-key", testApiKey}, nil)
+	require.NoError(t, err)
+
+	return New(uc, Config{ApiKeyVerifier: keyUc, TimeZone: almaty})
 }
 
 func do(h http.Handler, method, target string, headers map[string]string, body string) *httptest.ResponseRecorder {
@@ -229,8 +239,8 @@ func TestObserveAndLimits(t *testing.T) {
 	}
 	var got []seen
 	observed := New(h.usecase, Config{
-		ApiKeys: []string{testApiKey},
-		Observe: func(route string, status int, _ time.Duration) { got = append(got, seen{route, status}) },
+		ApiKeyVerifier: h.apiKeyVerifier,
+		Observe:        func(route string, status int, _ time.Duration) { got = append(got, seen{route, status}) },
 	})
 
 	key := map[string]string{"X-Api-Key": testApiKey}
@@ -260,7 +270,8 @@ func TestDatesInUtcByDefault(t *testing.T) {
 	time.Local = time.FixedZone("+05", 5*3600) // у пода TZ=Asia/Almaty
 	t.Cleanup(func() { time.Local = prev })
 
-	h := New(newTestHandler(t).usecase, Config{ApiKeys: []string{testApiKey}})
+	base := newTestHandler(t)
+	h := New(base.usecase, Config{ApiKeyVerifier: base.apiKeyVerifier})
 	key := map[string]string{"X-Api-Key": testApiKey}
 
 	w := do(h, http.MethodPost, "/rest/v3/short-urls", key,
@@ -271,4 +282,22 @@ func TestDatesInUtcByDefault(t *testing.T) {
 
 	w = do(h, http.MethodGet, "/rest/v3/short-urls/utc1", key, "")
 	assert.Contains(t, w.Body.String(), `"validUntil":"2099-12-05T05:01:00+00:00"`)
+}
+
+// Клиент перестал ждать (закрыл соединение) — создание всё равно доводится до конца
+func TestCreateSurvivesClientCancel(t *testing.T) {
+	h := newTestHandler(t)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	r := httptest.NewRequest(http.MethodPost, "/rest/v3/short-urls",
+		strings.NewReader(`{"longUrl":"https://example.invalid/gone","customSlug":"gone"}`)).WithContext(ctx)
+	r.Header.Set("X-Api-Key", testApiKey)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	w = do(h, http.MethodGet, "/rest/v3/short-urls/gone", map[string]string{"X-Api-Key": testApiKey}, "")
+	assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 }

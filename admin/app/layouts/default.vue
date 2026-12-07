@@ -26,7 +26,10 @@ const navItems = computed<NavigationMenuItem[][]>(() => [
     { label: 'Ссылки', icon: 'i-lucide-link', to: '/links', active: inSection('/links') },
   ],
   auth.isAdmin.value
-    ? [{ label: 'Люди', icon: 'i-lucide-users', to: '/users', active: inSection('/users') }]
+    ? [
+        { label: 'Ключи', icon: 'i-lucide-key', to: '/keys', active: inSection('/keys') },
+        { label: 'Люди', icon: 'i-lucide-users', to: '/users', active: inSection('/users') },
+      ]
     : [],
 ])
 </script>

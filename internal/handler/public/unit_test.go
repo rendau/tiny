@@ -2,12 +2,15 @@ package public
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -247,19 +250,28 @@ func TestCollapseSlashesAndRequestId(t *testing.T) {
 	assert.True(t, strings.HasPrefix(healthBodyPass, `{"status":"pass"`))
 }
 
-// Ключ, заданный хешем (как в api_keys.key у Shlink), принимается наравне с ключом открытым текстом
-func TestApiKeyHashes(t *testing.T) {
-	sum := sha256.Sum256([]byte("key-by-hash"))
+type stubKeyVerifier func(ctx context.Context, keyHash string) (bool, error)
+
+func (f stubKeyVerifier) Verify(ctx context.Context, keyHash string) (bool, error) {
+	return f(ctx, keyHash)
+}
+
+func staticKeys(plainKeys ...string) ApiKeyVerifierI {
+	hashes := make([]string, 0, len(plainKeys))
+	for _, k := range plainKeys {
+		sum := sha256.Sum256([]byte(k))
+		hashes = append(hashes, hex.EncodeToString(sum[:]))
+	}
+	return stubKeyVerifier(func(_ context.Context, keyHash string) (bool, error) {
+		return slices.Contains(hashes, keyHash), nil
+	})
+}
+
+// Проверка ключа в /rest/*: передаёт SHA-256 в hex (нижний регистр), сбой хранилища даёт 500
+func TestApiKeyVerify(t *testing.T) {
+	sum := sha256.Sum256([]byte("secret-key"))
 	hash := hex.EncodeToString(sum[:])
 
-	require.NoError(t, CheckApiKeyHashes([]string{hash, "", " " + strings.ToUpper(hash) + " "}))
-	require.Error(t, CheckApiKeyHashes([]string{hash, "not-a-hash"}))
-	require.Error(t, CheckApiKeyHashes([]string{hash[:62]}), "короткая строка — не хеш")
-	err := CheckApiKeyHashes([]string{"key-by-hash"})
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "key-by-hash", "значение не попадает в текст ошибки")
-
-	// GET /rest: сначала проверяется ключ (401), потом «такого адреса нет» (404) — до хранилища не доходит
 	status := func(h *Handler, key string) int {
 		r := httptest.NewRequest(http.MethodGet, "http://l.demo.test/rest", nil)
 		if key != "" {
@@ -270,17 +282,28 @@ func TestApiKeyHashes(t *testing.T) {
 		return w.Code
 	}
 
-	h := New(nil, Config{ApiKeys: []string{"plain-key"}, ApiKeyHashes: []string{strings.ToUpper(hash), "not-a-hash"}})
-	assert.Equal(t, http.StatusNotFound, status(h, "key-by-hash"), "ключ из хеша")
-	assert.Equal(t, http.StatusNotFound, status(h, "plain-key"), "ключ открытым текстом")
+	var gotHash string
+	h := New(nil, Config{
+		ApiKeyVerifier: stubKeyVerifier(func(_ context.Context, keyHash string) (bool, error) {
+			gotHash = keyHash
+			return keyHash == hash, nil
+		}),
+	})
+	assert.Equal(t, http.StatusNotFound, status(h, "secret-key"), "верный ключ пропускает к маршруту")
+	assert.Equal(t, hash, gotHash)
 	assert.Equal(t, http.StatusUnauthorized, status(h, hash), "сам хеш ключом не является")
-	assert.Equal(t, http.StatusUnauthorized, status(h, "not-a-hash"), "негодная строка ключом не стала")
 	assert.Equal(t, http.StatusUnauthorized, status(h, "other"))
 	assert.Equal(t, http.StatusUnauthorized, status(h, ""))
 
-	onlyHashes := New(nil, Config{ApiKeyHashes: []string{hash}})
-	assert.Equal(t, http.StatusNotFound, status(onlyHashes, "key-by-hash"))
-	assert.Equal(t, http.StatusUnauthorized, status(onlyHashes, "plain-key"))
+	closed := New(nil, Config{})
+	assert.Equal(t, http.StatusUnauthorized, status(closed, "secret-key"))
+
+	failing := New(nil, Config{
+		ApiKeyVerifier: stubKeyVerifier(func(context.Context, string) (bool, error) {
+			return false, errors.New("db down")
+		}),
+	})
+	assert.Equal(t, http.StatusInternalServerError, status(failing, "secret-key"))
 }
 
 // captureLog подменяет журнал на время теста и возвращает разбор записанных строк
@@ -329,7 +352,7 @@ func TestRestLog(t *testing.T) {
 	const badBody = `{"longUrl":"https://example.invalid/?phone=1","validUntil":`
 
 	// тела выключены
-	quiet := New(nil, Config{ApiKeys: []string{key}})
+	quiet := New(nil, Config{ApiKeyVerifier: staticKeys(key)})
 	require.Equal(t, http.StatusBadRequest, post(quiet, key, badBody))
 	lines := logged()
 	require.Len(t, lines, 1)
@@ -347,7 +370,7 @@ func TestRestLog(t *testing.T) {
 	assert.Contains(t, line["response"], "shlink.io/api/error", "в журнале — ответ с причиной отказа")
 
 	// тела включены
-	verbose := New(nil, Config{ApiKeys: []string{key}, LogCreateRequests: true})
+	verbose := New(nil, Config{ApiKeyVerifier: staticKeys(key), LogCreateRequests: true})
 	require.Equal(t, http.StatusBadRequest, post(verbose, key, badBody))
 	lines = logged()
 	require.Len(t, lines, 1)

@@ -6,11 +6,10 @@ package public
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -46,14 +45,14 @@ var (
 	faviconModTime = time.Date(2026, time.October, 22, 9, 54, 23, 0, time.UTC)
 )
 
+// ApiKeyVerifierI проверяет SHA-256 хеш ключа (64 знака в нижнем регистре) из заголовка X-Api-Key
+type ApiKeyVerifierI interface {
+	Verify(ctx context.Context, keyHash string) (bool, error)
+}
+
 type Config struct {
-	// ApiKeys — ключи для /rest/* (заголовок X-Api-Key) открытым текстом
-	ApiKeys []string
-	// ApiKeyHashes — те же ключи, заданные хешем: SHA-256 в hex, как Shlink хранит их в колонке
-	// api_keys.key. Так ключи переезжают из Shlink без переноса самих значений. Строки, которые
-	// не являются таким хешем, пропускаются — их до запуска ловит CheckApiKeyHashes.
-	// Оба списка пусты — /rest/* отвечает 401 всем
-	ApiKeyHashes []string
+	// ApiKeyVerifier — проверка ключа /rest/* (заголовок X-Api-Key); nil — /rest/* отвечает 401 всем
+	ApiKeyVerifier ApiKeyVerifierI
 	// TimeZone — пояс дат в ответах /rest/* и дат без пояса в запросах: у Shlink это его настройка
 	// TIMEZONE, а не пояс пода. nil — UTC (у Shlink без TIMEZONE даты идут с +00:00).
 	TimeZone *time.Location
@@ -67,56 +66,26 @@ type Config struct {
 type Handler struct {
 	usecase *usecase.Usecase
 
-	// apiKeyHashes — SHA-256 ключей: сравнение хешей не выдаёт временем ни длину, ни начало ключа
-	apiKeyHashes [][sha256.Size]byte
-	timeZone     *time.Location
-	observe      func(route string, status int, duration time.Duration)
+	apiKeyVerifier ApiKeyVerifierI
+	timeZone       *time.Location
+	observe        func(route string, status int, duration time.Duration)
 
 	logCreateRequests bool
 }
 
 func New(uc *usecase.Usecase, cfg Config) *Handler {
-	h := &Handler{usecase: uc, timeZone: cfg.TimeZone, observe: cfg.Observe, logCreateRequests: cfg.LogCreateRequests}
+	h := &Handler{
+		usecase:           uc,
+		apiKeyVerifier:    cfg.ApiKeyVerifier,
+		timeZone:          cfg.TimeZone,
+		observe:           cfg.Observe,
+		logCreateRequests: cfg.LogCreateRequests,
+	}
 	if h.timeZone == nil {
 		h.timeZone = time.UTC
 	}
 
-	for _, key := range cfg.ApiKeys {
-		if key = strings.TrimSpace(key); key != "" {
-			h.apiKeyHashes = append(h.apiKeyHashes, sha256.Sum256([]byte(key)))
-		}
-	}
-	for _, v := range cfg.ApiKeyHashes {
-		if hash, ok := decodeApiKeyHash(v); ok {
-			h.apiKeyHashes = append(h.apiKeyHashes, hash)
-		}
-	}
-
 	return h
-}
-
-// CheckApiKeyHashes — проверка настройки до запуска: каждая непустая строка должна быть SHA-256
-// в hex (64 знака). Значения в текст ошибки не попадают — только номер строки в списке.
-func CheckApiKeyHashes(hashes []string) error {
-	for i, v := range hashes {
-		if strings.TrimSpace(v) == "" {
-			continue
-		}
-		if _, ok := decodeApiKeyHash(v); !ok {
-			return fmt.Errorf("api key hash #%d is not a sha-256 hex string (64 hex chars)", i+1)
-		}
-	}
-	return nil
-}
-
-func decodeApiKeyHash(v string) ([sha256.Size]byte, bool) {
-	var hash [sha256.Size]byte
-	raw, err := hex.DecodeString(strings.TrimSpace(v))
-	if err != nil || len(raw) != sha256.Size {
-		return hash, false
-	}
-	copy(hash[:], raw)
-	return hash, true
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
